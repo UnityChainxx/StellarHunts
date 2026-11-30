@@ -54,7 +54,7 @@
     "@nestjs/websockets": "^11.0.10",
     "@types/passport-local": "^1.0.38",
     "aws-sdk": "^2.1692.0",
-    "axios": "^1.0.0",
+    "axios": "^1.21.1",
     "backend": "file:",
     "bcryptjs": "^3.0.2",
     "class-transformer": "^0.5.1",
