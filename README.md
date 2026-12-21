@@ -111,10 +111,3 @@ npm run test:backend:e2e     # backend end-to-end tests
 npm run --workspace backend db:migrate  # apply database migrations
 npm run --workspace backend db:seed     # insert the core demo dataset
 ```
-
-Database schema, migration, and seed conventions are documented in
-[docs/database-schema.md](docs/database-schema.md).
-
-## Contributing and license
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow. StellarHunts is licensed under the MIT License; see [LICENSE](LICENSE).
