@@ -115,4 +115,4 @@ npm run --workspace backend db:seed     # insert the core demo dataset
 Database schema, migration, and seed conventions are documented in
 [docs/database-schema.md](docs/database-schema.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow. StellarHunts is licensed under the MIT License; see [LICENSE](LICENSE).
+## Contributing and license
