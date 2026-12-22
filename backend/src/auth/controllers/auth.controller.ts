@@ -28,15 +28,33 @@ import { RateLimit } from '../../rate-limiter/rate-limit.decorator';
 import { RateLimitGuard } from '../../rate-limiter/rate-limit.guard';
 import { User } from '../entities/user.entity';
 
+/**
+ * AuthController
+ *
+ * HTTP layer for authentication: registration, login, profile lookup,
+ * token validation, token refresh (with rotation) and logout.
+ *
+ * This controller is intentionally thin. Business logic, token handling
+ * and auth-failure logging all live in AuthService.
+ *
+ * Route access summary:
+ *  - Public (AuthType.None): register, login, refresh
+ *  - Protected (JwtAuthGuard): profile, validate-token, logout
+ */
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  /**
+   * POST /auth/register
+   * Public. Creates a new account with email and password.
+   * Rate limited to 10 requests per 15 minutes to slow down mass sign-ups.
+   */
   @Post('register')
-  @Auth(AuthType.None)
+  @Auth(AuthType.None) // Public route: no JWT required
   @UseGuards(RateLimitGuard)
-  @RateLimit({ ttl: 900, limit: 10 })
+  @RateLimit({ ttl: 900, limit: 10 }) // 10 requests per 900s (15 min)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Register a new user',
@@ -46,20 +64,29 @@ export class AuthController {
   @ApiResponse({
     status: 201,
     description:
-      "User successfully registered (or, for anti-enumeration, a generic neutral response when the email is already taken)",
+      'User successfully registered (or, for anti-enumeration, a generic neutral response when the email is already taken)',
     type: AuthResponseDto,
   })
   @ApiResponse({
     status: 400,
     description: 'Bad request - validation failed',
   })
-  async register(@Body() registerDto: RegisterDto): Promise<AuthResponseDto | GenericAuthMessageDto> {
+  // The return type is a union: a duplicate email returns a generic neutral
+  // message instead of an error, so callers can't probe which emails exist.
+  async register(
+    @Body() registerDto: RegisterDto,
+  ): Promise<AuthResponseDto | GenericAuthMessageDto> {
     // No local logging: AuthService is the single place that classifies an
     // auth failure and writes one correlated entry for it. Logging here as
     // well produced two lines per failure.
     return this.authService.register(registerDto);
   }
 
+  /**
+   * POST /auth/login
+   * Public. Authenticates with email and password and returns tokens.
+   * Rate limited per email (falling back to IP) to resist brute-forcing.
+   */
   @Post('login')
   @Auth(AuthType.None) // Public route
   @UseGuards(RateLimitGuard)
@@ -70,7 +97,7 @@ export class AuthController {
     limit: 10,
     keyGenerator: (req) => req.body?.email,
   })
-  @HttpCode(HttpStatus.OK)
+  @HttpCode(HttpStatus.OK) // Override Nest's default 201 for POST; login doesn't create a resource
   @ApiOperation({
     summary: 'User login',
     description:
@@ -90,6 +117,11 @@ export class AuthController {
     return this.authService.login(loginDto);
   }
 
+  /**
+   * GET /auth/profile
+   * Protected. Returns the authenticated user's profile.
+   * The user entity is attached to the request by JwtAuthGuard.
+   */
   @Get('profile')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -107,6 +139,7 @@ export class AuthController {
     description: 'Unauthorized - invalid or expired token',
   })
   async getProfile(@Request() req: { user: User }) {
+    // Strip the password hash so it is never sent back to the client
     const { password, ...userProfile } = req.user;
     return {
       message: 'Profile retrieved successfully',
@@ -114,8 +147,14 @@ export class AuthController {
     };
   }
 
+  /**
+   * POST /auth/validate-token
+   * Protected. Lets clients check whether their access token is still valid.
+   * The guard does the actual validation; reaching the handler means it passed.
+   * Rate limited to 30 requests per minute.
+   */
   @Post('validate-token')
-  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard) // Guards run in order: authenticate first, then rate limit
   @RateLimit({ ttl: 60, limit: 30 })
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
@@ -132,6 +171,7 @@ export class AuthController {
     description: 'Token is invalid or expired',
   })
   async validateToken(@Request() req: { user: User }) {
+    // Return only a minimal, non-sensitive subset of the user
     return {
       message: 'Token is valid',
       valid: true,
@@ -143,6 +183,12 @@ export class AuthController {
     };
   }
 
+  /**
+   * POST /auth/refresh
+   * Public (the refresh token itself is the credential, so no access token
+   * is needed). Exchanges a refresh token for a new access/refresh pair.
+   * Tokens are rotated: the old refresh token is invalidated on use.
+   */
   @Post('refresh')
   @Auth(AuthType.None)
   @HttpCode(HttpStatus.OK)
@@ -164,6 +210,11 @@ export class AuthController {
     return this.authService.refreshToken(refreshTokenDto.refreshToken);
   }
 
+  /**
+   * POST /auth/logout
+   * Protected. Revokes the current access token server-side, and the
+   * refresh token too if one is supplied in the body.
+   */
   @Post('logout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -185,6 +236,8 @@ export class AuthController {
     @Request() req: { user: User; headers: any },
     @Body() logoutDto: LogoutDto,
   ) {
+    // Extract the raw access token from the "Authorization: Bearer <token>"
+    // header so the service can revoke it. slice(7) drops "Bearer ".
     const authHeader = req.headers?.authorization;
     const accessToken =
       typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
@@ -194,7 +247,7 @@ export class AuthController {
     return this.authService.logout(
       req.user.id,
       accessToken,
-      logoutDto.refreshToken,
+      logoutDto.refreshToken, // Optional: also revoke the refresh token
     );
   }
 }
