@@ -75,3 +75,17 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 # src/start-paths.spec.ts fails the build if the three drift apart.
 # `node` is PID 1 (no npm wrapper) so SIGTERM reaches Nest's shutdown hooks.
 CMD ["node", "dist/src/main"]
+
+# `config/` and `scripts/` live beside `src/`, so tsc emits the entry point at
+# dist/src/main.js (not dist/main.js). This must match `start:prod` in
+# backend/package.json and `entryFile` in backend/nest-cli.json; the spec
+# src/start-paths.spec.ts fails the build if the three drift apart.
+# `node` is PID 1 (no npm wrapper) so SIGTERM reaches Nest's shutdown hooks.
+CMD ["node", "dist/src/main"]
+
+# `config/` and `scripts/` live beside `src/`, so tsc emits the entry point at
+# dist/src/main.js (not dist/main.js). This must match `start:prod` in
+# backend/package.json and `entryFile` in backend/nest-cli.json; the spec
+# src/start-paths.spec.ts fails the build if the three drift apart.
+# `node` is PID 1 (no npm wrapper) so SIGTERM reaches Nest's shutdown hooks.
+CMD ["node", "dist/src/main"]
